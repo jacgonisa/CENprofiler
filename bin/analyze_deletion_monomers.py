@@ -156,13 +156,17 @@ def classify_deletion_monomers(bed_file, fasta_file, ref_monomers, cluster_file)
         for mon in all_monomers:
             f.write(f">{mon['monomer_id']}\n{mon['sequence']}\n")
 
-    # Map to representative monomers with minimap2 (same settings as classify_fastan_monomers_v2.py)
+    # Map to representative monomers with minimap2, using the same settings as
+    # the CLASSIFY_MONOMERS module. Base-level alignment (-c) is needed for an
+    # exact matching-base count; asm20 cannot be used with -c here because its
+    # minimum score (-s200) exceeds the maximum score of a ~178 bp monomer.
     paf_file = monomer_fasta.replace('.fa', '.paf')
     subprocess.run([
         'minimap2',
-        '-x', 'asm20',
+        '-x', 'map-ont',
         '-t', '4',
-        '--eqx',
+        '--secondary=no',
+        '-c',
         ref_monomers,
         monomer_fasta
     ], stdout=open(paf_file, 'w'), stderr=subprocess.DEVNULL, check=True)
@@ -182,14 +186,17 @@ def classify_deletion_monomers(bed_file, fasta_file, ref_monomers, cluster_file)
     with open(paf_file) as f:
         for line in f:
             fields = line.strip().split('\t')
+            if len(fields) < 12:
+                continue
             query = fields[0]
             target = fields[5]
-            mapq = int(fields[11])
 
-            # Calculate identity
-            matches = int([x.split(':')[2] for x in fields[12:] if x.startswith('de:f:')][0] if any(x.startswith('de:f:') for x in fields[12:]) else 0)
-            aln_len = int(fields[10])
-            identity = (1 - matches / aln_len) * 100 if aln_len > 0 else 0
+            # PAF columns (0-based): 9 = number of matching bases,
+            # 10 = alignment block length (incl. gaps), 11 = MAPQ.
+            n_match = int(fields[9])
+            block_len = int(fields[10])
+            mapq = int(fields[11])
+            identity = (n_match / block_len) * 100 if block_len > 0 else 0
 
             if query not in paf_results or identity > paf_results[query][1]:
                 paf_results[query] = (target, identity, mapq)
