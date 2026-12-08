@@ -77,14 +77,15 @@ try:
             target = fields[5]     # reference monomer
             identity = None
 
-            # Extract identity from alignment
-            align_len = int(fields[10])
-            block_len = int(fields[11])
+            # PAF columns (0-based): 9 = number of matching bases,
+            # 10 = alignment block length (incl. gaps), 11 = MAPQ.
+            # Identity = matching bases / alignment block length.
+            n_match = int(fields[9])
+            block_len = int(fields[10])
             if block_len > 0:
-                identity = (align_len / block_len) * 100
+                identity = (n_match / block_len) * 100
 
-            # Get MAPQ
-            mapq = int(fields[11]) if len(fields) > 11 else 0
+            mapq = int(fields[11])
 
             alignments[query].append({
                 'target': target,
